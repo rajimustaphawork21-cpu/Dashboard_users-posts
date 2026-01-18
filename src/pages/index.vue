@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useToast } from 'vue-toast-notification'
+import ConfirmDialog from '@/components/dialogs/ConfirmDialog.vue'
+import UserPostsViewer from '@/components/UserPostsViewer.vue'
 
 /* ===============================
    TOAST
 ================================ */
 const toast = useToast()
-
 
 const showToast = (
   message: string,
@@ -25,17 +26,22 @@ const showToast = (
 const users = ref<any[]>([])
 const loading = ref(false)
 const search = ref('')
-const itemsPerPage = ref(5)
-const page = ref(1)
-
-
 
 /* dialogs */
 const viewDialog = ref(false)
 const editDialog = ref(false)
 
+/* selected */
 const viewedItem = ref<any>(null)
 const editedItem = ref<any>(null)
+
+/* posts viewer */
+const showPostsViewer = ref(false)
+const selectedUser = ref<any>(null)
+
+/* delete confirm */
+const isDeleteDialogVisible = ref(false)
+const userToDelete = ref<any>(null)
 
 /* ===============================
    TABLE HEADERS
@@ -62,14 +68,14 @@ const fetchUsers = async () => {
     const usersData = await usersRes.json()
     const postsData = await postsRes.json()
 
-   users.value = usersData.map((user: any) => ({
-  ...user,
-  avatar: `https://i.pravatar.cc/150?img=${user.id}`,
-  postsCount: postsData.filter(
-    (post: any) => post.userId === user.id
-  ).length,
-}))
-  } catch (err) {
+    users.value = usersData.map((user: any) => ({
+      ...user,
+      avatar: `https://i.pravatar.cc/150?img=${user.id}`,
+      postsCount: postsData.filter(
+        (post: any) => post.userId === user.id
+      ).length,
+    }))
+  } catch {
     showToast('Failed to load users', 'error')
   } finally {
     loading.value = false
@@ -90,38 +96,36 @@ const openEdit = (item: any) => {
 }
 
 const saveEdit = () => {
-  const index = users.value.findIndex(
-    u => u.id === editedItem.value.id
-  )
-
+  const index = users.value.findIndex(u => u.id === editedItem.value.id)
   if (index !== -1) {
     users.value[index] = editedItem.value
     showToast('User updated successfully', 'success')
   }
-
   editDialog.value = false
 }
 
-const deleteUser = (id: number) => {
-  users.value = users.value.filter(u => u.id !== id)
-  showToast('User deleted', 'error')
+const openUserPosts = (user: any) => {
+  selectedUser.value = user
+  showPostsViewer.value = true
 }
 
-const imageFile = ref<File | null>(null)
-
-const onImageUpload = (files: File[]) => {
-  const file = files?.[0]
-  if (!file) return
-
-  imageFile.value = file
-  editedItem.value.avatar = URL.createObjectURL(file)
+/* ===============================
+   DELETE CONFIRM
+================================ */
+const openDeleteDialog = (item: any) => {
+  userToDelete.value = item
+  isDeleteDialogVisible.value = true
 }
 
-const removeAvatar = () => {
-  editedItem.value.avatar = ''
-  imageFile.value = null
+const confirmDelete = (confirmed: boolean) => {
+  if (confirmed && userToDelete.value) {
+    users.value = users.value.filter(
+      u => u.id !== userToDelete.value.id
+    )
+    showToast('User deleted successfully', 'success')
+  }
+  userToDelete.value = null
 }
-
 
 /* ===============================
    LIFECYCLE
@@ -131,21 +135,16 @@ onMounted(fetchUsers)
 
 
 
+
 <template>
   <VCard>
-  <!-- HEADER -->
-  <VCardItem>
-    <div class="d-flex align-center justify-space-between w-100 gap-4">
+    <!-- HEADER -->
+    <VCardItem>
+      
+      <div class="d-flex align-center justify-space-between w-100 gap-4">
+        <h4 class="text-h5 font-weight-bold">Users and Posts</h4>
+        
 
-      <!-- LEFT: TITLE -->
-      <h4 class="text-h5 font-weight-bold">
-        Users
-      </h4>
-
-      <!-- RIGHT: SEARCH + ADD -->
-      <div class="d-flex align-center gap-3">
-
-        <!-- SEARCH -->
         <VTextField
           v-model="search"
           placeholder="Search user..."
@@ -153,71 +152,54 @@ onMounted(fetchUsers)
           density="compact"
           hide-details
           clearable
-          style="width: 240px"
+          style="max-width: 260px"
         />
-
-        <!-- ADD USER -->
-        <VBtn
-          color="primary"
-          prepend-icon="tabler-plus"
-          @click="openCreate"
-        >
-          Add User
-        </VBtn>
-
+        
       </div>
-    </div>
-  </VCardItem>
 
-  <!-- TABLE -->
-  <VDataTable
-    :headers="headers"
-    :items="users"
-    :loading="loading"
-    item-key="id"
-    :search="search"
-    class="text-no-wrap font-weight-bold-headers"
-  >
-    <!-- table slots -->
- 
-      <!-- USERNAME and avatr  -->
+      
+    </VCardItem>
+
+    <!-- TABLE -->
+    <VDataTable
+      :headers="headers"
+      :items="users"
+      :search="search"
+      :loading="loading"
+      item-key="id"
+      class="font-weight-bold-headers"
+      :header-props="{ style: 'font-weight: bold; font-size: 16px' }"
+    >
+      <!-- USER -->
       <template #item.username="{ item }">
-  <div class="d-flex align-center gap-3">
-    <VAvatar size="36">
-  <VImg
-    :src="item.avatar"
-    @error="item.avatar = ''"
-  >
-    <template #placeholder>
-      <VAvatar color="primary">
-        {{ item.username.charAt(0).toUpperCase() }}
-      </VAvatar>
-    </template>
-  </VImg>
-</VAvatar>
+        <div class="d-flex align-center gap-3">
+          <VAvatar size="36">
+            <VImg
+              :src="item.avatar"
+              @error="item.avatar = ''"
+            >
+              <template #placeholder>
+                <VAvatar color="primary">
+                  {{ item.username.charAt(0).toUpperCase() }}
+                </VAvatar>
+              </template>
+            </VImg>
+          </VAvatar>
 
-    <span class="font-weight-medium">
-      {{ item.username }}
-    </span>
-  </div>
-</template>
-
-      <!-- EMAIL -->
-      <template #item.email="{ item }">
-        {{ item.email }}
-      </template>
-
-      <!-- PHONE -->
-      <template #item.phone="{ item }">
-        {{ item.phone }}
+          <span class="font-weight-medium">
+            {{ item.username }}
+          </span>
+        </div>
       </template>
 
       <!-- POSTS COUNT -->
       <template #item.postsCount="{ item }">
         <VChip
-          color="primary"
+          color="success"
           variant="tonal"
           size="small"
+          class="cursor-pointer"
+          @click="openUserPosts(item)"
         >
           {{ item.postsCount }}
         </VChip>
@@ -226,37 +208,41 @@ onMounted(fetchUsers)
       <!-- ACTIONS -->
       <template #item.actions="{ item }">
         <IconBtn @click="openView(item)">
-          <VIcon icon="tabler-eye" />
+          <VIcon icon="tabler-eye"
+          color="success" />
         </IconBtn>
 
         <IconBtn @click="openEdit(item)">
-          <VIcon icon="tabler-edit" />
+          <VIcon icon="tabler-edit"
+          color="info" />
         </IconBtn>
 
-        <IconBtn @click="deleteUser(item.id)">
-          <VIcon icon="tabler-trash" />
+        <IconBtn @click="openDeleteDialog(item)">
+          <VIcon icon="tabler-trash"
+          color="error" />
         </IconBtn>
       </template>
-
     </VDataTable>
   </VCard>
 
-  <!-- VIEW USER DIALOG -->
-  <VDialog v-model="viewDialog" max-width="500">
-    <VCard title="User Details">
-      <VCardText class="text-center">
-  <VAvatar
-    size="80"
-    :image="viewedItem?.avatar"
-    class="mb-4"
+  <!-- POSTS VIEWER -->
+  <UserPostsViewer
+    v-model="showPostsViewer"
+    :user="selectedUser"
   />
 
-  <VList density="compact">
-    <VListItem title="Username" :subtitle="viewedItem?.username" />
-    <VListItem title="Email" :subtitle="viewedItem?.email" />
-    <VListItem title="Phone" :subtitle="viewedItem?.phone" />
-  </VList>
-</VCardText>
+  <!-- VIEW DIALOG -->
+  <VDialog v-model="viewDialog" max-width="450">
+    <VCard title="User Details">
+      <VCardText class="text-center">
+        <VAvatar size="80" :image="viewedItem?.avatar" class="mb-4" />
+
+        <VList density="compact">
+          <VListItem title="Username" :subtitle="viewedItem?.username" />
+          <VListItem title="Email" :subtitle="viewedItem?.email" />
+          <VListItem title="Phone" :subtitle="viewedItem?.phone" />
+        </VList>
+      </VCardText>
 
       <VCardActions class="justify-end">
         <VBtn variant="outlined" @click="viewDialog = false">
@@ -266,81 +252,36 @@ onMounted(fetchUsers)
     </VCard>
   </VDialog>
 
-  <!-- EDIT USER DIALOG -->
-  <VDialog v-model="editDialog" max-width="500">
-    <VCard class="mb-6">
-  <VCardItem>
-    <template #title>User Photo</template>
-
-    <template #append>
-      <span
-        v-if="editedItem?.avatar"
-        class="text-error cursor-pointer text-sm"
-        @click="removeAvatar"
-      >
-        Remove
-      </span>
-    </template>
-  </VCardItem>
-
-  <VCardText>
-    <div v-if="editedItem?.avatar" class="mb-4 text-center">
-      <VAvatar
-        size="96"
-        :image="editedItem.avatar"
-      />
-    </div>
-
-    <DropZone
-      label="Drop image here or click to upload"
-      @update:model-value="onImageUpload"
-    />
-  </VCardText>
-</VCard>
-
+  <!-- EDIT DIALOG -->
+  <VDialog v-model="editDialog" max-width="450">
     <VCard title="Edit User">
       <VCardText>
-        <VRow>
-          <VCol cols="12">
-            <AppTextField
-              v-model="editedItem.username"
-              label="Username"
-            />
-          </VCol>
-
-          <VCol cols="12">
-            <AppTextField
-              v-model="editedItem.email"
-              label="Email"
-            />
-          </VCol>
-
-          <VCol cols="12">
-            <AppTextField
-              v-model="editedItem.phone"
-              label="Phone"
-            />
-          </VCol>
-        </VRow>
+        <VTextField v-model="editedItem.username" label="Username" />
+        <VTextField v-model="editedItem.email" label="Email" />
+        <VTextField v-model="editedItem.phone" label="Phone" />
       </VCardText>
 
-      <VCardActions class="justify-end gap-2">
-        <VBtn
-          variant="outlined"
-          @click="editDialog = false"
-        >
+      <VCardActions class="justify-end">
+        <VBtn variant="outlined" @click="editDialog = false">
           Cancel
         </VBtn>
-
-        <VBtn
-          color="success"
-          @click="saveEdit"
-        >
+        <VBtn color="success" @click="saveEdit">
           Save
         </VBtn>
       </VCardActions>
     </VCard>
   </VDialog>
+
+  <!-- DELETE CONFIRM -->
+  <ConfirmDialog
+    v-model:isDialogVisible="isDeleteDialogVisible"
+    confirmation-question="Are you sure you want to delete this user?"
+    confirm-title="Deleted!"
+    confirm-msg="The user has been deleted successfully."
+    cancel-title="Cancelled"
+    cancel-msg="Delete operation cancelled."
+    @confirm="confirmDelete"
+  />
 </template>
 
 

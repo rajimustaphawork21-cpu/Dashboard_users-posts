@@ -82,15 +82,23 @@ onMounted(fetchPosts)
       <div class="d-flex align-center justify-space-between w-100">
         <h4 class="text-h5 font-weight-bold">Posts</h4>
 
-        <VTextField
+         <VTextField
           v-model="search"
-          placeholder="Search post..."
+          placeholder="Search user..."
           prepend-inner-icon="tabler-search"
           density="compact"
           hide-details
           clearable
           style="max-width: 260px"
         />
+        
+         <VBtn
+        color="primary"
+        prepend-icon="tabler-plus"
+        @click="$router.push('/posts/add')"
+      >
+        Add Post
+      </VBtn>
       </div>
     </VCardItem>
 
@@ -147,11 +155,12 @@ onMounted(fetchPosts)
       <!-- ACTIONS -->
       <template #item.actions="{ item }">
         <IconBtn @click="openView(item)">
-          <VIcon icon="tabler-eye" />
+          <VIcon icon="tabler-eye"
+           color="success" />
         </IconBtn>
 
         <IconBtn @click="deletePost(item.id)">
-          <VIcon icon="tabler-trash" />
+          <VIcon icon="tabler-trash" color="error" />
         </IconBtn>
       </template>
 
